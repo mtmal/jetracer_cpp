@@ -44,7 +44,13 @@ void GamepadDriveAdapter::setAxes(const int steeringAxis, const int throttleAxis
 
 void GamepadDriveAdapter::update(const GamepadEventData& eventData)
 {
-    if (eventData.mIsAxis)
+    if (eventData.mDisconnected)
+    {
+        // Failsafe: the gamepad is gone, so stop and centre.
+        mDriveCommand = DriveCommands(0.0f, 0.0f);
+        notifyListeners(mDriveCommand);
+    }
+    else if (eventData.mIsAxis)
     {
         if (eventData.mNumber == mSteeringAxis)
         {

@@ -56,6 +56,4 @@ private:
 #endif
     /** Object for controlling steering motor. */
     ContinuousServo mSteeringMotor;
-    /** Mutex for accessing steering. */
-    mutable pthread_mutex_t mSteeringMutex;
 };

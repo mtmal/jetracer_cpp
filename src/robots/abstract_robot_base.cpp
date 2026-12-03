@@ -33,12 +33,18 @@ ARobotBase::ARobotBase(const char* name, const float steeringGain, const float s
   mSteeringOffset(steeringOffset),
   mThrottleGain(throttleGain),
   mI2C(),
+#ifdef JETRACER_PRO
+  // JetRacer Pro: one PCA9685 drives both the steering servo and the ESC.
+  mThrottlePCA(&mI2C, PCA9685_ADDRESS_1)
+#else
   mThrottlePCA(&mI2C, PCA9685_ADDRESS_2)
+#endif
 {
     pthread_mutexattr_t attr;
     pthread_mutexattr_init(&attr);
     pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
     pthread_mutex_init(&mMutex, &attr);
+    pthread_mutexattr_destroy(&attr);
 }
 
 ARobotBase::~ARobotBase()
@@ -52,7 +58,11 @@ bool ARobotBase::initialise(const char* devicePath)
     if (mI2C.openSerialPort(devicePath))
     {
         mThrottlePCA.reset();
-        mThrottlePCA.setFrequency(1600);
+#ifdef JETRACER_PRO
+        mThrottlePCA.setFrequency(50); // servo and ESC pulses
+#else
+        mThrottlePCA.setFrequency(1600); // H-bridge PWM
+#endif
         return true;
     }
     return false;
