@@ -23,7 +23,6 @@
 #pragma once
 
 #include <generic_listener.h>
-#include <i2c.h>
 #include "drive_commands.h"
 #include "motor_controller/pca9685.h"
 
@@ -137,8 +136,6 @@ protected:
     float mSteeringOffset;
     /** Throttle gain for throttle control. */
     float mThrottleGain;
-    /** Object for I2C communication. */
-    I2C mI2C;
     /** PCA9685 board which controls drive motors. */
     PCA9685 mThrottlePCA;
     /** Mutex for accessing values. */

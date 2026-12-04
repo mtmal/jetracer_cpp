@@ -48,29 +48,40 @@
 
 static constexpr float REFERENCE_CLK_SPEED_SCALED = static_cast<float>(25000000.0 / 4096.0);
 
-PCA9685::PCA9685(const I2C* i2c, const uint8_t deviceAddress) 
-: mI2C(i2c), 
+PCA9685::PCA9685(const uint8_t deviceAddress) 
+: mI2C(), 
   mDeviceAddress(deviceAddress)
 {
 }
 
+bool PCA9685::open(const char* devicePath)
+{
+    return mI2C.openSerialPort(devicePath);
+}
+
 PCA9685::~PCA9685()
 {
-    mI2C->writeByte(mDeviceAddress, ALL_LED_ON_L , 0);
-    mI2C->writeByte(mDeviceAddress, ALL_LED_ON_H , 0);
-    mI2C->writeByte(mDeviceAddress, ALL_LED_OFF_L, 0);
-    mI2C->writeByte(mDeviceAddress, ALL_LED_OFF_H, 0x10);
+    if (!mI2C.isOpen())
+    {
+        return;
+    }
+    mI2C.writeByte(mDeviceAddress, ALL_LED_ON_L , 0);
+    mI2C.writeByte(mDeviceAddress, ALL_LED_ON_H , 0);
+    mI2C.writeByte(mDeviceAddress, ALL_LED_OFF_L, 0);
+    mI2C.writeByte(mDeviceAddress, ALL_LED_OFF_H, 0x10);
     reset();
 }
 
 void PCA9685::reset() const
 {
-    mI2C->writeByte(mDeviceAddress, MODE1, 0);
+    // Wake up with register auto-increment enabled (needed by setPWM/getPWM).
+    mI2C.writeByte(mDeviceAddress, MODE1, AUTO_INCR);
 }
 
 float PCA9685::getFrequency() const
 {
-    return REFERENCE_CLK_SPEED_SCALED / static_cast<float>(mI2C->readByte(mDeviceAddress, PRESCALE));
+    // Datasheet: prescale = round(osc / (4096 * f)) - 1, hence f = osc / (4096 * (prescale + 1)).
+    return REFERENCE_CLK_SPEED_SCALED / (static_cast<float>(mI2C.readByte(mDeviceAddress, PRESCALE)) + 1.0f);
 }
 
 void PCA9685::setFrequency(const float frequency) const
@@ -78,14 +89,14 @@ void PCA9685::setFrequency(const float frequency) const
     uint8_t prescale = static_cast<uint8_t>(REFERENCE_CLK_SPEED_SCALED / frequency + 0.5f) - 1;
     if (prescale >= 3)
     {
-        uint8_t oldMode = mI2C->readByte(mDeviceAddress, MODE1); // Mode 1
-        mI2C->writeByte(mDeviceAddress, MODE1, (oldMode & 0x7F) | SLEEP); // Mode 1, sleep
-        mI2C->writeByte(mDeviceAddress, PRESCALE, prescale); // Prescale
-        mI2C->writeByte(mDeviceAddress, MODE1, oldMode); // Mode 1
+        uint8_t oldMode = mI2C.readByte(mDeviceAddress, MODE1); // Mode 1
+        mI2C.writeByte(mDeviceAddress, MODE1, (oldMode & 0x7F) | SLEEP); // Mode 1, sleep
+        mI2C.writeByte(mDeviceAddress, PRESCALE, prescale); // Prescale
+        mI2C.writeByte(mDeviceAddress, MODE1, oldMode); // Mode 1
 
         usleep(5000);
         // Mode 1, autoincrement on, fix to stop pca9685 from accepting commands at all addresses
-        mI2C->writeByte(mDeviceAddress, MODE1, oldMode | RESTART | AUTO_INCR);
+        mI2C.writeByte(mDeviceAddress, MODE1, oldMode | RESTART | AUTO_INCR);
     }
 }
 
@@ -99,19 +110,23 @@ uint16_t PCA9685::getDutyCycle(const uint8_t channel) const
 void PCA9685::getPWM(const uint8_t channel, uint16_t& on, uint16_t& off) const
 {
     uint8_t channelOffset = 4 * channel;
-    uint8_t on_l  = mI2C->readByte(mDeviceAddress, LED0_ON_L  + channelOffset);
-    uint8_t on_h  = mI2C->readByte(mDeviceAddress, LED0_ON_H  + channelOffset);
-    uint8_t off_l = mI2C->readByte(mDeviceAddress, LED0_OFF_L + channelOffset);
-    uint8_t off_h = mI2C->readByte(mDeviceAddress, LED0_OFF_H + channelOffset);
-    on  = (static_cast<uint16_t>(on_h)  << 8) & on_l;
-    off = (static_cast<uint16_t>(off_h) << 8) & off_l;
+    uint8_t buf[4];
+    // MODE1.AI is set, so the four registers are read in one transaction.
+    mI2C.readNBytes(mDeviceAddress, LED0_ON_L + channelOffset, 4, buf);
+    uint8_t on_l  = buf[0];
+    uint8_t on_h  = buf[1];
+    uint8_t off_l = buf[2];
+    uint8_t off_h = buf[3];
+    on  = (static_cast<uint16_t>(on_h)  << 8) | on_l;
+    off = (static_cast<uint16_t>(off_h) << 8) | off_l;
 }
 
 void PCA9685::setPWM(const uint8_t channel, const uint16_t on, const uint16_t off) const
 {
-    uint8_t channelOffset = 4 * channel;
-    mI2C->writeByte(mDeviceAddress, LED0_ON_L  + channelOffset, on  &  0xFF);
-    mI2C->writeByte(mDeviceAddress, LED0_ON_H  + channelOffset, on  >>  8);
-    mI2C->writeByte(mDeviceAddress, LED0_OFF_L + channelOffset, off &  0xFF);
-    mI2C->writeByte(mDeviceAddress, LED0_OFF_H + channelOffset, off >>  8);
+    // MODE1.AI is set, so register address + 4 bytes go in one transaction: the channel never
+    // shows a half-updated ON/OFF pair, and it is 1 transfer instead of 4.
+    const uint8_t buf[5] = {static_cast<uint8_t>(LED0_ON_L + 4 * channel),
+                            static_cast<uint8_t>(on  & 0xFF), static_cast<uint8_t>(on  >> 8),
+                            static_cast<uint8_t>(off & 0xFF), static_cast<uint8_t>(off >> 8)};
+    mI2C.writeData(mDeviceAddress, 5, buf);
 }
