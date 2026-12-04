@@ -32,12 +32,11 @@ ARobotBase::ARobotBase(const char* name, const float steeringGain, const float s
   mSteeringGain(steeringGain),
   mSteeringOffset(steeringOffset),
   mThrottleGain(throttleGain),
-  mI2C(),
 #ifdef JETRACER_PRO
   // JetRacer Pro: one PCA9685 drives both the steering servo and the ESC.
-  mThrottlePCA(&mI2C, PCA9685_ADDRESS_1)
+  mThrottlePCA(PCA9685_ADDRESS_1)
 #else
-  mThrottlePCA(&mI2C, PCA9685_ADDRESS_2)
+  mThrottlePCA(PCA9685_ADDRESS_2)
 #endif
 {
     pthread_mutexattr_t attr;
@@ -55,7 +54,7 @@ ARobotBase::~ARobotBase()
 bool ARobotBase::initialise(const char* devicePath)
 {
     ScopedLock lock1(mMutex);
-    if (mI2C.openSerialPort(devicePath))
+    if (mThrottlePCA.open(devicePath))
     {
         mThrottlePCA.reset();
 #ifdef JETRACER_PRO

@@ -29,7 +29,7 @@ NvidiaRacer::NvidiaRacer(const float steeringGain, const float steeringOffset, c
   mThrottleMotor(&mThrottlePCA, 1),
   mSteeringMotor(&mThrottlePCA, 0)
 #else
-  mSteeringPCA(&mI2C, PCA9685_ADDRESS_1),
+  mSteeringPCA(PCA9685_ADDRESS_1),
   mSteeringMotor(&mSteeringPCA, 0)
 #endif
 {
@@ -51,17 +51,24 @@ bool NvidiaRacer::initialise(const char* devicePath)
         // ARobotBase::initialise already reset the shared PCA9685 and set it to servo frequency.
         mThrottleMotor.initialise();
 #else
-        mSteeringPCA.reset();
-        mSteeringPCA.setFrequency(50);
+        flag = mSteeringPCA.open(devicePath);
+        if (flag)
+        {
+            mSteeringPCA.reset();
+            mSteeringPCA.setFrequency(50);
+        }
 #endif
-        mSteeringMotor.initialise();
+        if (flag)
+        {
+            mSteeringMotor.initialise();
+        }
     }
     return flag;
 }
 
 void NvidiaRacer::setSteering(const float steering)
 {
-    // One mutex for steering and throttle: both share the I2C bus and the base-class state.
+    // One mutex for steering and throttle: on the Pro both use the same PCA9685, and both touch base-class state.
     ScopedLock lock(mMutex);
     mSteering = clip(steering);
     mSteeringMotor.setThrottle(mSteering * mSteeringGain + mSteeringOffset);

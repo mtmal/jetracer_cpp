@@ -23,23 +23,31 @@
 #pragma once
 
 #include <cstdint>
-
-class I2C;
+#include <i2c.h>
 
 class PCA9685
 {
 public:
     /**
-     * Class constructor.
-     *  @param i2c a pointer to the class handling I2C communication.
+     * Class constructor. Does not open the bus; call open() first.
      *  @param deviceAddress address of this PCA9685 board.
      */
-    PCA9685(const I2C* i2c, const uint8_t deviceAddress);
+    explicit PCA9685(const uint8_t deviceAddress);
 
     /**
-     * Class destructor, resets PCA9685.
+     * Class destructor, turns all outputs off and resets PCA9685 if the bus is open.
      */
-    virtual ~PCA9685();
+    ~PCA9685();
+
+    PCA9685(const PCA9685&) = delete;
+    PCA9685& operator=(const PCA9685&) = delete;
+
+    /**
+     * Opens this board's own connection to the I2C bus.
+     *  @param devicePath path to the I2C bus, e.g. /dev/i2c-1.
+     *  @return true if the bus was opened.
+     */
+    bool open(const char* devicePath);
 
     /**
      * Resets PCA9685.
@@ -103,8 +111,8 @@ private:
      */
     void setPWM(const uint8_t channel, const uint16_t on, const uint16_t off) const;
 
-    /** Pointer to the class handling I2C communication. */
-    const I2C* mI2C;
+    /** This board's own I2C connection (one file descriptor per device, no sharing between devices). */
+    I2C mI2C;
     /** The address of this PCA9685. */
     const uint8_t mDeviceAddress;
 };
